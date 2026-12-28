@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Food image classification</title>
+<meta name="description" content="Choose a photo of food, and a fine-tuned MobileNetV3 model names it.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&display=swap">
+<style>
+body { margin: 0 auto; max-width: 640px; padding: 40px 24px 64px; background: #fff; color: #111; font: 16px/1.55 'Hanken Grotesk', system-ui, sans-serif }
+a { color: #1546d1; text-underline-offset: 4px; font-weight: 600 }
+a:hover { color: #0b2a85 }
+nav { display: flex; justify-content: space-between }
+h1 { margin: 48px 0 12px; font-size: 40px; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em }
+p { margin: 0 0 24px; color: #3d3d3d }
+button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 10px; background: #1546d1; color: #fff; font: inherit; font-weight: 600; cursor: pointer }
+button:hover { background: #0b2a85 }
+button:disabled { background: #767676; cursor: wait }
+#status { margin: 16px 0 0; min-height: 25px }
+img { display: block; width: 100%; margin-top: 16px; border-radius: 10px }
+[hidden] { display: none }
+ol { margin: 24px 0 0; padding: 0; list-style: none }
+li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin-bottom: 16px }
+li:first-child { font-weight: 600 }
+meter { grid-column: 1 / -1; width: 100%; height: 12px }
+</style>
+</head>
+<body>
+<nav><a href="https://gordon801.github.io/">Gordon Lu</a><a href="https://github.com/gordon801/mobile-net-food-101">Code</a></nav>
+<main>
+<h1>Food image classification</h1>
+<p>Choose a photo of food. The model knows 101 kinds of food, and it shows its best three guesses.</p>
+<button>Choose a photo</button>
+<input type="file" accept="image/*" hidden>
+<p id="status" role="status"></p>
+<img alt="The photo you chose" hidden>
+<ol></ol>
+</main>
+<script>
+const API_URL = "https://API_ID.execute-api.ap-southeast-2.amazonaws.com/";
+
+const button = document.querySelector("button");
+const input = document.querySelector("input");
+const status = document.querySelector("#status");
+const image = document.querySelector("img");
+const list = document.querySelector("ol");
+
+button.onclick = () => {
+  input.value = "";
+  input.click();
+};
+
+input.onchange = async () => {
+  button.disabled = true;
+  list.replaceChildren();
+  image.hidden = true;
+  try {
+    status.textContent = "Opening the photo...";
+    const photo = await shrink(input.files[0]);
+    image.src = URL.createObjectURL(photo);
+    image.hidden = false;
+    status.textContent = "Looking at the photo... The first request can take a few seconds.";
+    const predictions = await classify(photo);
+    list.replaceChildren(...predictions.map(predictionItem));
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+  button.disabled = false;
+};
+
+async function classify(photo) {
+  const response = await fetch(API_URL + "classify", {
+    method: "POST",
+    headers: { "Content-Type": "image/jpeg" },
+    body: photo,
+  }).catch(() => null);
+  if (!response?.ok) throw new Error("The demo is busy or offline. Try again in a moment.");
+  return response.json();
+}
+
+// Lambda accepts at most 6 MB for each request, and phone photos can be larger.
+async function shrink(file) {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error("Your browser cannot open this file. Try a JPEG or PNG photo.");
+  });
+  const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+}
+
+function predictionItem({ name, score }) {
+  const label = name.replaceAll("_", " ");
+  const percent = document.createElement("span");
+  percent.textContent = (score * 100).toFixed(1) + "%";
+  const meter = document.createElement("meter");
+  meter.value = score;
+  const item = document.createElement("li");
+  item.append(label[0].toUpperCase() + label.slice(1), percent, meter);
+  return item;
+}
+</script>
+</body>
+</html>
