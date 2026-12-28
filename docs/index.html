@@ -59,7 +59,7 @@ input.onchange = async () => {
     const photo = await shrink(input.files[0]);
     image.src = URL.createObjectURL(photo);
     image.hidden = false;
-    status.textContent = "Looking at the photo... The first request can take a few seconds.";
+    status.textContent = "Loading prediction...";
     const predictions = await classify(photo);
     list.replaceChildren(...predictions.map(predictionItem));
     status.textContent = "";
